@@ -416,6 +416,9 @@ h2 {
 
 /* ---------- remote ---------- */
 
+.fav { color: var(--amber); fill: currentColor; }
+.album .t .fav { width: 14px; height: 14px; margin-right: 5px; vertical-align: -2px; }
+
 #btnClearQueue { margin-left: 12px; }
 #queueCount { margin-left: auto; }
 .mirror-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
