@@ -136,6 +136,7 @@ plain HTTP, protected only by the token.
 | GET | `/api/session` | Is this browser signed in? |
 | POST | `/api/session/logout` | Drop the session. |
 | GET | `/api/aura/state` | Aura's screen, playback and queue. |
+| GET | `/api/aura/smart-playlists` | Aura's own rule-based playlists; with `?id=` the tracks of one. Empty with an Aura that has none. |
 | POST | `/api/aura/control` | `{action}` — play/pause/next/prev/seek/skip/shuffle/repeat. |
 | POST | `/api/aura/navigate` | `{screen, itemId}` — move the TV. |
 | POST | `/api/aura/input` | `{key}` — `up`/`down`/`left`/`right`/`center`/`back`/`home`/`playpause`, dispatched inside the app. |
