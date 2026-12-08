@@ -449,7 +449,8 @@ function renderTargetLabel() {
   const el = $('targetState');
   const t = state.target;
   if (!t) { el.textContent = tr('no target'); el.classList.remove('live'); return; }
-  el.textContent = `${t.kind === 'aura' ? 'Aura' : 'Cast'} · ${t.label}${t.emulator ? ' (emu)' : ''}`;
+  // The bar is narrow: the name counts, and Aura is what this remote is for.
+  el.textContent = `${t.kind === 'aura' ? '' : 'Cast · '}${t.label}${t.emulator ? ' (emu)' : ''}`;
   el.classList.toggle('live', t.kind === 'aura');
   renderMirrorBtn();
 }
@@ -1204,10 +1205,13 @@ async function showPlaylist(request, playlist) {
   renderPlaylistSheet(playlist, tracks);
 }
 
+// The heart speaks for itself on screen; a screen reader needs the words.
+const srOnly = text => `<span class="sr-only">${text}</span>`;
+
 function favoriteLabel(playlist) {
   return playlist.UserData?.IsFavorite
-    ? msIcon('favorite_fill', 'ic fav') + tr('Remove from favorites')
-    : msIcon('favorite') + tr('Add to favorites');
+    ? msIcon('favorite_fill', 'ic fav') + srOnly(tr('Remove from favorites'))
+    : msIcon('favorite') + srOnly(tr('Add to favorites'));
 }
 
 async function toggleFavoritePlaylist(button) {
@@ -1236,7 +1240,7 @@ function renderPlaylistSheet(playlist, tracks) {
   // Smart playlists exist only in Aura: Jellyfin cannot mark them.
   state.sheetPlaylist = playlist.Type === 'Playlist' ? playlist : null;
   if (state.sheetPlaylist) {
-    $('sheetActions').innerHTML += `<button class="btn" data-favorite>${favoriteLabel(playlist)}</button>`;
+    $('sheetActions').innerHTML += `<button class="btn icon" data-favorite>${favoriteLabel(playlist)}</button>`;
   }
   $('sheetList').innerHTML = tracks.map((t, i) => sheetRow(t, i, { number: i + 1 })).join('')
     || `<div class="muted small">${tr('No tracks.')}</div>`;
@@ -1552,13 +1556,22 @@ function navigateTV(screen, itemId) {
 
 /* ---------------- views ---------------- */
 
+// The views share the window's scroll position: each one keeps its own.
+const viewScroll = {};
+
 function setView(view) {
+  const previous = state.view;
+  if (previous !== view) viewScroll[previous] = window.scrollY;
   state.view = view;
   document.querySelectorAll('.view').forEach(v => v.classList.add('hidden'));
   $(`view-${view}`).classList.remove('hidden');
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.view === view));
   if (view === 'library' && !$('libraryBody').children.length) loadLibrary();
   if (view === 'queue') renderQueue(true);
+  if (previous !== view) {
+    window.scrollTo(0, viewScroll[view] || 0);
+    if (view === 'queue') $('queueList').querySelector('.current')?.scrollIntoView({ block: 'center' });
+  }
   // "Now" in the remote is Now Playing, not Aura's Home screen. Sending 'home'
   // here kicked the TV off Now Playing, so the mirror then chased it to Home.
   if (view === 'now') navigateTV('nowplaying');
