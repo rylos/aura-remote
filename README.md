@@ -33,6 +33,7 @@ credits); see Limitations.
 | **Mirroring** | Aura publishes the screen it is on; the remote draws its own native version (album, artist, library tab, Now Playing with lyrics). Navigation travels both ways. The toggle lives in the top bar; the Remote and Queue tabs are exempt so you can drive the TV while mirroring, and re-applying a screen the remote is already showing is a no-op, so lists keep their scroll position. |
 | **Cast fallback** | Pick a Cast TV or speaker in the device picker and the bridge plays to it: the first track of what you pick (Cast has no queue here), with play/pause, stop and seek. The picker falls back to Cast on its own when no Aura session is found. |
 | **Device picker** | Every Aura session and Cast target, with emulator sessions down-ranked and labelled. Controls follow the pick: the bridge's `AURA_LINK` TV is driven over the mirror link, any other Aura through Jellyfin's remote control (transport, seek, shuffle, repeat and its Jellyfin queue; no D-pad or mirroring). |
+| **Languages** | English and Italian, chosen from the browser's language. Texts live in `server/web/i18n.js`; a new language is one more dictionary there. |
 | **Launch** | Optional: start Aura if it is not running (needs ADB — see Limitations). |
 
 ## Architecture
