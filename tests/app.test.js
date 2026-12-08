@@ -619,6 +619,14 @@ test('favorite playlists come first and the sheet marks and unmarks them', async
   assert.doesNotMatch(app.run(`$('sheetActions').innerHTML`), /data-favorite/);
 });
 
+test('smart playlists stand between the favorites and the rest', () => {
+  const app = loadApp();
+  app.run(`state.smart = [{ id: 'smart:a', name: 'A' }];
+    renderPlaylistGrid([{ Id: 'f', Name: 'F', UserData: { IsFavorite: true } }, { Id: 'o', Name: 'O' }])`);
+  const html = app.run(`$('libraryBody').innerHTML`);
+  assert.deepEqual([...html.matchAll(/data-playlist="([^"]+)"/g)].map(m => m[1]), ['f', 'smart:a', 'o']);
+});
+
 test('a playlist keeps its own order, also when the TV opens it, and skips videos', async () => {
   const app = loadApp();
   app.respondWith('/Items/p1', { Id: 'p1', Name: 'Mix', Type: 'Playlist' });
