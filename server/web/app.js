@@ -67,6 +67,10 @@ const state = {
   detailRequest: null,
   // The tracks of the open sheet, in the order they play.
   sheetTracks: [],
+  // Playlists that exist only in Aura on the linked TV: { id, name, covers }.
+  smart: [],
+  // Bumped by every loadLibrary(): an older call that finishes late is dropped.
+  libraryRequest: 0,
   timer: null,
 };
 
@@ -441,6 +445,10 @@ function clearTargetView() {
   state.queueSig = '';
   state.mirrorSig = '';
   $('dpadMsg').textContent = '';
+  // Smart playlists belong to the linked TV: drop them, or fetch them when it is picked.
+  const hadSmart = state.smart.length > 0;
+  state.smart = [];
+  if (state.lib === 'playlists' && !$('search').value.trim() && (hadSmart || linkReachesTarget())) loadLibrary();
 }
 
 function renderTargetLabel() {
@@ -899,6 +907,8 @@ function refreshBadges() {
 /* ---------------- library ---------------- */
 
 async function loadLibrary() {
+  const request = ++state.libraryRequest;
+  const current = () => request === state.libraryRequest;
   const body = $('libraryBody');
   const term = $('search').value.trim();
   body.innerHTML = `<div class="muted small" style="padding:8px 4px">${tr('Loading…')}</div>`;
@@ -922,16 +932,28 @@ async function loadLibrary() {
 
   try {
     const res = await api(url);
+    if (!current()) return;
     if (!res.ok) { body.innerHTML = `<div class="muted small">${tr('Library unavailable.')}</div>`; return; }
     const items = (await res.json()).Items || [];
+    if (!current()) return;
     if (term) return renderSearch(items);
     if (state.lib === 'artists') return renderArtistList(items);
-    if (state.lib === 'playlists') return renderPlaylistGrid(items);
+    if (state.lib === 'playlists') {
+      state.smart = [];
+      renderPlaylistGrid(items);
+      // The TV may be off: the server's playlists do not wait for it.
+      const smart = await loadSmartPlaylists();
+      // The target may have changed while the TV answered (up to 10 s).
+      if (!current() || !linkReachesTarget()) return;
+      state.smart = smart;
+      if (smart.length && state.lib === 'playlists' && !$('search').value.trim()) renderPlaylistGrid(items);
+      return;
+    }
     if (state.lib === 'tracks') return renderTrackList(items);
     if (state.lib === 'recent') return renderTrackList(items, tr('Nothing played yet.'));
     return renderAlbumGrid(items);
   } catch {
-    body.innerHTML = `<div class="muted small">${tr('Library unavailable.')}</div>`;
+    if (current()) body.innerHTML = `<div class="muted small">${tr('Library unavailable.')}</div>`;
   }
 }
 
@@ -964,9 +986,41 @@ function playlistCard(p) {
     </div>`;
 }
 
+// The linked TV's smart playlists, or none when it is not the target or does not answer.
+async function loadSmartPlaylists() {
+  if (!linkReachesTarget()) return [];
+  try {
+    const res = await bridgeFetch(`/api/aura/smart-playlists`);
+    return res.ok ? (await res.json()).playlists || [] : [];
+  } catch {
+    return [];
+  }
+}
+
+// A cover as imageUrl() wants it.
+const coverItem = c => ({ Id: c.itemId, ImageTags: { Primary: c.tag } });
+
+// Covers missing an id or tag have no image to show.
+const smartCovers = p => (p?.covers || []).map(coverItem).filter(c => imageUrl(c, 160));
+
+function smartCard(p) {
+  const covers = smartCovers(p);
+  const art = covers.length >= 4
+    ? `<div class="mosaic">${covers.slice(0, 4).map(c => `<img loading="lazy" src="${imageUrl(c, 160)}" alt="">`).join('')}</div>`
+    : albumArtwork(covers[0], 320);
+  return `
+    <div class="album" data-playlist="${escapeHtml(p.id)}">
+      ${art}
+      <div class="t">${escapeHtml(p.name)}</div>
+      <div class="s">${tr('Smart playlist')}</div>
+    </div>`;
+}
+
 function renderPlaylistGrid(items) {
-  $('libraryBody').innerHTML = items.length
-    ? `<div class="albums">${items.map(playlistCard).join('')}</div>`
+  const favorites = items.filter(p => p.UserData?.IsFavorite);
+  const others = items.filter(p => !p.UserData?.IsFavorite);
+  $('libraryBody').innerHTML = items.length || state.smart.length
+    ? `<div class="albums">${[...favorites.map(playlistCard), ...state.smart.map(smartCard), ...others.map(playlistCard)].join('')}</div>`
     : `<div class="muted small">${tr('No playlists.')}</div>`;
 }
 
@@ -1095,6 +1149,7 @@ function shuffleSheet() {
 }
 
 async function openAlbum(albumId, fromMirror = false) {
+  if (isSmart(albumId)) { await openSmartPlaylist(albumId, fromMirror); return; }
   const request = state.detailRequest = { screen: 'collection', id: albumId };
   if (!fromMirror) navigateTV('collection', albumId);
   const [metaRes, trackRes] = await Promise.all([
@@ -1127,7 +1182,34 @@ async function openAlbum(albumId, fromMirror = false) {
   openDetailSheet();
 }
 
+const isSmart = id => typeof id === 'string' && id.startsWith('smart:');
+
+// The tracks are drawn once, here: what the sheet lists is what plays.
+async function openSmartPlaylist(id, fromMirror = false) {
+  if (!linkReachesTarget()) {
+    toast(tr("The TV can't open this playlist right now"), 3000);
+    return;
+  }
+  const request = state.detailRequest = { screen: 'collection', id };
+  if (!fromMirror) navigateTV('collection', id);
+  let data = null;
+  try {
+    const res = await bridgeFetch(`/api/aura/smart-playlists?id=${encodeURIComponent(id)}`);
+    if (res.ok) data = await res.json();
+  } catch { /* reported below */ }
+  if (state.detailRequest !== request) return;
+  if (!data || !linkReachesTarget()) {
+    state.detailRequest = null;
+    toast(tr("The TV can't open this playlist right now"), 3000);
+    return;
+  }
+  const cover = smartCovers(state.smart.find(p => p.id === id))[0];
+  renderPlaylistSheet({ ...cover, Name: data.name },
+    (data.tracks || []).map(t => ({ Id: t.id, Name: t.title, Artists: [t.artist] })));
+}
+
 async function openPlaylist(playlistId) {
+  if (isSmart(playlistId)) { await openSmartPlaylist(playlistId); return; }
   const request = state.detailRequest = { screen: 'collection', id: playlistId };
   navigateTV('collection', playlistId);
   const res = await api(`/Users/${state.userId}/Items/${playlistId}`);
