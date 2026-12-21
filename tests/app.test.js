@@ -775,6 +775,46 @@ test('the heart forgets its playlist when the sheet closes or shows something el
   }
 });
 
+test('sign-out closes the playlist sheet and forgets its playlist', async () => {
+  const app = loadApp();
+  app.run(`renderPlaylistSheet({ Id: 'p1', Name: 'Mix', Type: 'Playlist' }, [])`);
+  assert.equal(app.run(`$('detailSheet').classList.contains('hidden')`), false);
+  await app.run('logout()');
+  assert.equal(app.run(`$('detailSheet').classList.contains('hidden')`), true);
+  assert.equal(app.run(`state.sheetPlaylist`), null);
+});
+
+test('a favorite change answered after sign-out shows no toast and reloads nothing', async () => {
+  for (const answer of [
+    { ok: true, status: 200, json: async () => ({ IsFavorite: true }), text: async () => '' },
+    { ok: false, status: 500, json: async () => ({}), text: async () => '' },
+  ]) {
+    let pending = null;
+    const app = loadApp(({ url }) => (url.includes('/FavoriteItems/p1') ? (pending = deferred()).promise : null),
+      { lib: 'playlists' });
+    app.respondWith('/Playlists/p1/Items', { Items: [] });
+    app.respondWith('/Items/p1', { Id: 'p1', Name: 'Mix', Type: 'Playlist', UserData: { IsFavorite: false } });
+    await app.run(`openPlaylist('p1')`);
+    app.click(renderedButton(app.run(`$('sheetActions').innerHTML`), 'data-favorite'));
+    await app.run('logout()');
+    app.calls.length = 0;
+    app.run(`$('toast').textContent = ''`);
+    pending.resolve(answer);
+    await settle();
+    assert.equal(app.run(`$('toast').textContent`), '');
+    assert.deepEqual(app.calls, []);
+  }
+});
+
+test('a translation with quotes cannot break the heart\'s markup', async () => {
+  const app = loadApp();
+  app.run(`tr = text => text === 'Add to favorites' ? 'Ajouter aux "favoris" <3' : text`);
+  app.run(`renderPlaylistSheet({ Id: 'p1', Name: 'Mix', Type: 'Playlist' }, [])`);
+  const heart = renderedButton(app.run(`$('sheetActions').innerHTML`), 'data-favorite');
+  assert.equal(heart.title, 'Ajouter aux &quot;favoris&quot; &lt;3');
+  assert.match(heart.innerHTML, /<span class="sr-only">Ajouter aux &quot;favoris&quot; &lt;3<\/span>/);
+});
+
 test('a playlist keeps its own order, also when the TV opens it, and skips videos', async () => {
   const app = loadApp();
   app.respondWith('/Items/p1', { Id: 'p1', Name: 'Mix', Type: 'Playlist' });

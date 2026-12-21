@@ -351,6 +351,8 @@ async function logout() {
   clearInterval(state.mirrorTimer);
   setLyricsVisible(false);
   $('main').classList.add('hidden');
+  // The sheet sits outside #main: close it so it cannot outlive the session.
+  closeSheet('detailSheet');
   await finishBridgeLogout();
 }
 
@@ -1346,7 +1348,7 @@ async function showPlaylist(request, playlist) {
 }
 
 // The heart speaks for itself on screen; a screen reader needs the words.
-const srOnly = text => `<span class="sr-only">${text}</span>`;
+const srOnly = text => `<span class="sr-only">${escapeHtml(text)}</span>`;
 
 // Also the button's title, so a mouse gets a tooltip.
 const favoriteText = playlist => (playlist.UserData?.IsFavorite ? tr('Remove from favorites') : tr('Add to favorites'));
@@ -1360,9 +1362,12 @@ async function toggleFavoritePlaylist(button) {
   if (!playlist || button.disabled) return;
   const favorite = !playlist.UserData?.IsFavorite;
   button.disabled = true;
+  const epoch = authEpoch;
   const res = await api(`/Users/${state.userId}/FavoriteItems/${playlist.Id}`, { method: favorite ? 'POST' : 'DELETE' })
     .catch(() => null);
   button.disabled = false;
+  // Signed out meanwhile: no toast, and no reload without credentials.
+  if (epoch !== authEpoch) return;
   if (!res?.ok) { toast(tr("Couldn't change the favorite")); return; }
   playlist.UserData = { ...playlist.UserData, IsFavorite: favorite };
   button.innerHTML = favoriteLabel(playlist);
@@ -1384,7 +1389,7 @@ function renderPlaylistSheet(playlist, tracks) {
   // Smart playlists exist only in Aura: Jellyfin cannot mark them.
   state.sheetPlaylist = playlist.Type === 'Playlist' ? playlist : null;
   if (state.sheetPlaylist) {
-    $('sheetActions').innerHTML += `<button class="btn icon" data-favorite title="${favoriteText(playlist)}">${favoriteLabel(playlist)}</button>`;
+    $('sheetActions').innerHTML += `<button class="btn icon" data-favorite title="${escapeHtml(favoriteText(playlist))}">${favoriteLabel(playlist)}</button>`;
   }
   $('sheetList').innerHTML = tracks.map((t, i) => sheetRow(t, i, { number: i + 1 })).join('')
     || `<div class="muted small">${tr('No tracks.')}</div>`;
