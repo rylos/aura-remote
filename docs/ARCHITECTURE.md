@@ -136,7 +136,11 @@ Three credentials exist in the system, and none is shared with the wrong party:
    paired before owners were recorded serves them to no one until `AURA_OWNER` names the user or
    the TV is paired again (remove `AURA_TOKEN_FILE`). Pairings are saved one at a time, each
    token bound to the account that received it, and a bridge session from before user ids were
-   recorded is refused, so the PWA renews it with its Jellyfin token.
+   recorded is refused, so the PWA renews it with its Jellyfin token. The bridge checks the owner
+   from memory, where the token and its owner change together, and asks Aura with the very token
+   it checked. On disk the owner is written first; if that write fails the new token stays in
+   memory only, so a restart never pairs a token whose owner was lost with `AURA_OWNER` (it finds
+   the previous token, which Aura refuses: pair again).
 
 ### Revoking access
 
@@ -212,6 +216,13 @@ marked deprecated in `/docs`.
   changes do not pull the user away.
 - **Stale-request guards** — async detail sheet loads (`detailRequest`), login/Quick Connect
   attempts, and sign-out epochs (`authEpoch`) ignore late responses from superseded requests.
+  No bridge request leaves before the signed-in account's bridge login has set its cookie, so a
+  cookie left by an earlier account whose sign-out did not reach the bridge is never used.
+  Sign-out also closes the detail and device sheets.
+- **Smart playlists and targets** — they are asked for only while the linked TV is the target;
+  a remembered target that the picker has not found yet is not assumed to be the linked TV. A
+  mirror `401` (the TV no longer accepts the pairing) drops them, and the first answer after it
+  (paired again, maybe from another device) loads them again.
 - **Queue cap** — playing from a track row or jumping in a long Jellyfin queue sends at most
   200 tracks per request, sliced around the tapped track so playback starts immediately.
 
