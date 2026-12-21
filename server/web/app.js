@@ -351,8 +351,6 @@ async function logout() {
   clearInterval(state.mirrorTimer);
   setLyricsVisible(false);
   $('main').classList.add('hidden');
-  // The sheet sits outside #main: close it so it cannot outlive the session.
-  closeSheet('detailSheet');
   await finishBridgeLogout();
 }
 
