@@ -44,6 +44,7 @@ const state = {
   autoLaunch: store.get('autoLaunch') !== false,
   // Whether the bridge can start Aura on the TV over ADB (from /api/config).
   adbConfigured: false,
+  auraConfigured: false,
   lib: LIB_TABS.includes(store.get('lib')) ? store.get('lib') : 'albums',
   atmos: null,
   mirrorOn: store.get('mirrorOn') === true,
@@ -395,6 +396,7 @@ async function loadLink() {
       state.link.address = (await res.json()).link || '';
       state.link.loaded = true;
       refreshSmartPlaylists();
+      if (state.token) renderNowPlaying();
     }
   } catch { /* bridge unreachable — retried on the next mirror poll */ }
   finally { state.link.loading = false; }
@@ -418,10 +420,11 @@ function linkReachesTarget() {
   return !store.get('targetKey') || state.targetsLoaded;
 }
 
-// ADB reaches a single TV: the linked one when AURA_LINK is set, else the only Aura TV.
+// ADB reaches a single TV: the linked one when AURA_LINK is set, else any Aura TV.
+// Until the link's address is known, the linked TV cannot be told apart.
 function adbReachesTarget() {
   if (!state.adbConfigured || state.target?.kind !== 'aura') return false;
-  return !state.link.address || targetIsLinked();
+  return state.link.address ? targetIsLinked() : !state.auraConfigured;
 }
 
 function looksLikeEmulator(session) {
@@ -764,8 +767,9 @@ function startPolling() {
 // Opens Aura from the idle card, where the launch message is not shown: errors become a toast.
 async function openAura() {
   if (!adbReachesTarget()) return renderNowPlaying();
+  const epoch = authEpoch;
   await launchAura(true);
-  if (state.launchError) toast(tr('Could not start Aura — {error}', { error: state.launchError }));
+  if (epoch === authEpoch && state.launchError) toast(tr('Could not start Aura — {error}', { error: state.launchError }));
 }
 
 // FastAPI errors come as {"detail": "..."}; anything else is shown as sent.
@@ -1938,6 +1942,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) tick
       .then(cfg => {
         if (cfg?.defaultServer && !$('server').value) $('server').value = cfg.defaultServer;
         state.adbConfigured = !!cfg?.adbConfigured;
+        state.auraConfigured = !!cfg?.auraConfigured;
         if (state.token) renderNowPlaying();
       })
       .catch(() => {});
